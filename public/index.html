@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Invoices" />
+<link rel="apple-touch-icon" href="/icon.png" />
+<title>Photo Invoicer</title>
+<style>
+	:root {
+		--ink: #1b1f24;
+		--muted: #5c6670;
+		--line: #dde1e6;
+		--bg: #f4f5f7;
+		--brand: #1f5fbf;
+		--brand-dark: #174a96;
+		--warn-bg: #fff4e5;
+		--warn: #8a4b00;
+		--ok: #1e7b3a;
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+		color: var(--ink);
+		background: var(--bg);
+		font-size: 18px;
+		line-height: 1.4;
+	}
+	main { max-width: 560px; margin: 0 auto; padding: 20px 16px calc(40px + env(safe-area-inset-bottom)); }
+	h1 { font-size: 24px; margin: 4px 0 20px; }
+	h2 { font-size: 20px; margin: 0 0 12px; }
+	.screen { display: none; }
+	.screen.active { display: block; }
+	button, .btn {
+		display: flex; align-items: center; justify-content: center; gap: 10px;
+		width: 100%; min-height: 60px; padding: 14px 18px; margin: 0 0 12px;
+		font: inherit; font-weight: 600; font-size: 19px;
+		border-radius: 14px; border: 2px solid var(--brand);
+		background: white; color: var(--brand); text-decoration: none; cursor: pointer;
+	}
+	button.primary, .btn.primary { background: var(--brand); color: white; }
+	button.primary:active { background: var(--brand-dark); }
+	button.big { min-height: 120px; font-size: 22px; flex-direction: column; gap: 6px; }
+	button.big .icon { font-size: 40px; line-height: 1; }
+	button.link { border: none; background: none; min-height: 44px; color: var(--muted); font-weight: 500; font-size: 16px; }
+	button:disabled { opacity: 0.5; }
+	.card { background: white; border-radius: 16px; padding: 18px; margin: 0 0 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+	.row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+	.row:last-child { border-bottom: none; }
+	.row .k { color: var(--muted); flex-shrink: 0; }
+	.row .v { text-align: right; font-weight: 600; }
+	.total .v { font-size: 22px; }
+	ul.items { margin: 8px 0 0; padding-left: 20px; font-size: 16px; color: var(--muted); }
+	.problems { background: var(--warn-bg); color: var(--warn); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; }
+	.problems p { margin: 4px 0; }
+	.notes { font-size: 15px; color: var(--muted); margin: 0 0 16px; }
+	.notes p { margin: 4px 0; }
+	.status { text-align: center; color: var(--ok); font-weight: 600; margin: 0 0 16px; }
+	.status.bad { color: var(--warn); }
+	.reply { background: #eaf2ff; border-radius: 14px; padding: 12px 16px; margin: 0 0 16px; }
+	.spinner {
+		width: 56px; height: 56px; margin: 60px auto 24px;
+		border: 6px solid var(--line); border-top-color: var(--brand); border-radius: 50%;
+		animation: spin 0.9s linear infinite;
+	}
+	@keyframes spin { to { transform: rotate(360deg); } }
+	#working-text { text-align: center; font-size: 20px; }
+	#working-sub { text-align: center; color: var(--muted); font-size: 15px; }
+	textarea {
+		width: 100%; min-height: 150px; padding: 14px; margin: 0 0 12px;
+		font: inherit; border: 2px solid var(--line); border-radius: 14px; resize: vertical;
+	}
+	.mic.listening { background: #c62828; border-color: #c62828; color: white; }
+	.hint { color: var(--muted); font-size: 15px; margin: 0 0 16px; }
+	.preview { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: 12px; background: white; margin: 0 0 16px; }
+	.error { background: #fdecea; color: #a12622; border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; }
+	input[type="number"] { width: 100%; font: inherit; padding: 12px; border: 2px solid var(--line); border-radius: 12px; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<main>
+	<!-- 1. Start -->
+	<section id="screen-home" class="screen active">
+		<h1>{{BUSINESS_NAME}}<br /><span style="font-weight:400;color:var(--muted);font-size:18px">Invoice from a photo</span></h1>
+		<div id="home-error" class="error" hidden></div>
+		<button class="primary big" id="btn-camera"><span class="icon">📷</span>Take a photo of the invoice</button>
+		<button id="btn-library">🖼️ Choose a photo I already took</button>
+		<input type="file" id="file-camera" accept="image/*" capture="environment" hidden />
+		<input type="file" id="file-library" accept="image/*" hidden />
+		<button class="link" id="btn-settings">Settings</button>
+	</section>
+
+	<!-- 2. Working -->
+	<section id="screen-working" class="screen">
+		<div class="spinner"></div>
+		<p id="working-text">Reading your handwriting…</p>
+		<p id="working-sub">This takes about 15 seconds.</p>
+	</section>
+
+	<!-- 3. Check (only when something looks off) -->
+	<section id="screen-check" class="screen">
+		<h1>Please check this</h1>
+		<div class="problems" id="check-problems"></div>
+		<div class="card" id="check-summary"></div>
+		<button class="primary" id="btn-check-ok">✅ It's right, make the invoice</button>
+		<button id="btn-check-fix">🎤 Tell me what's wrong</button>
+		<button class="link" id="btn-check-cancel">Start over</button>
+	</section>
+
+	<!-- 4. Done -->
+	<section id="screen-done" class="screen">
+		<h1 id="done-title">Invoice ready</h1>
+		<div class="reply" id="done-reply" hidden></div>
+		<p class="status" id="done-status"></p>
+		<button class="primary" id="btn-share">📤 Send / Share invoice</button>
+		<a class="btn" id="btn-open" target="_blank">📄 Open the PDF</a>
+		<div class="card" id="done-summary"></div>
+		<div class="notes" id="done-notes"></div>
+		<button id="btn-done-fix">🎤 Something's wrong? Tell me</button>
+		<button class="link" id="btn-new">Start a new invoice</button>
+	</section>
+
+	<!-- 5. Fix -->
+	<section id="screen-fix" class="screen">
+		<h1>What's wrong?</h1>
+		<p class="hint">Say it in your own words, like "the apartment is 2-B" or "the total should be 7,590.17".</p>
+		<button class="primary mic" id="btn-mic">🎤 Tap and talk</button>
+		<textarea id="fix-text" placeholder="Or type here. You can also tap the 🎤 on the keyboard."></textarea>
+		<div class="error" id="fix-error" hidden></div>
+		<button class="primary" id="btn-fix-send">Fix it</button>
+		<button class="link" id="btn-fix-cancel">Never mind</button>
+	</section>
+
+	<!-- 6. Settings -->
+	<section id="screen-settings" class="screen">
+		<h1>Settings</h1>
+		<div class="card">
+			<h2>Next invoice number</h2>
+			<input type="number" id="next-number" inputmode="numeric" />
+			<button class="primary" id="btn-save-number">Save</button>
+			<p class="hint" id="settings-msg"></p>
+		</div>
+		<button class="link" id="btn-settings-back">Back</button>
+	</section>
+</main>
+
+<script>
+(() => {
+	const $ = (id) => document.getElementById(id);
+	const API = "/api";
+
+	// What we know about the invoice in progress.
+	const state = {
+		image: null,       // resized photo, base64
+		mediaType: null,
+		reading: null,     // raw data from the AI
+		invoice: null,     // data we print
+		notes: [],
+		finalized: null,   // { invoice, fileName, pdf } once the PDF exists
+		fixFrom: null,     // "check" | "done"
+	};
+
+	function show(name) {
+		document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+		$("screen-" + name).classList.add("active");
+		window.scrollTo(0, 0);
+	}
+
+	function working(text, sub = "") {
+		$("working-text").textContent = text;
+		$("working-sub").textContent = sub;
+		show("working");
+	}
+
+	function escapeHtml(s) {
+		return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+	}
+
+	const money = (n) => (n === null || n === undefined ? "?" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+	async function api(path, body) {
+		const res = await fetch(API + path, {
+			method: body ? "POST" : "GET",
+			headers: { "Content-Type": "application/json", "x-access-pin": localStorage.getItem("pin") || "" },
+			body: body ? JSON.stringify(body) : undefined,
+		});
+		let data = {};
+		try { data = await res.json(); } catch { data = { message: "The server didn't answer. Please try again." }; }
+		if (res.status === 401 && data.error === "pin") {
+			const pin = prompt("Enter the PIN:");
+			if (pin) {
+				localStorage.setItem("pin", pin.trim());
+				return api(path, body);
+			}
+		}
+		if (!res.ok) throw new Error(data.message || "Something went wrong. Please try again.");
+		return data;
+	}
+
+	// ---------- Photo ----------
+
+	// Shrink the photo to what the AI can use (keeps uploads fast on cell data).
+	async function prepareImage(file) {
+		const bitmap = await createImageBitmap(file);
+		let { width: w, height: h } = bitmap;
+		const MAX_EDGE = 2576, MAX_TOKENS = 4700;
+		let scale = Math.min(1, MAX_EDGE / Math.max(w, h), Math.sqrt((MAX_TOKENS * 784) / (w * h)));
+		while (Math.ceil((w * scale) / 28) * Math.ceil((h * scale) / 28) > MAX_TOKENS) scale *= 0.98;
+		const cw = Math.round(w * scale), ch = Math.round(h * scale);
+		const canvas = document.createElement("canvas");
+		canvas.width = cw;
+		canvas.height = ch;
+		canvas.getContext("2d").drawImage(bitmap, 0, 0, cw, ch);
+		const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+		return { image: dataUrl.split(",")[1], mediaType: "image/jpeg" };
+	}
+
+	async function onPhoto(file) {
+		if (!file) return;
+		$("home-error").hidden = true;
+		try {
+			working("Getting the photo ready…");
+			Object.assign(state, { reading: null, invoice: null, notes: [], finalized: null });
+			Object.assign(state, await prepareImage(file));
+
+			working("Reading your handwriting…", "This takes about 15 seconds.");
+			let r = await api("/read", { image: state.image, mediaType: state.mediaType });
+
+			if (r.needsRecheck) {
+				working("Double-checking the numbers…", "The numbers didn't add up, so I'm looking again.");
+				r = await api("/recheck", { image: state.image, mediaType: state.mediaType, reading: r.reading });
+			}
+			handleReview(r);
+		} catch (err) {
+			show("home");
+			$("home-error").textContent = err.message;
+			$("home-error").hidden = false;
+		}
+	}
+
+	function handleReview(r) {
+		state.reading = r.reading;
+		state.invoice = r.invoice;
+		state.notes = r.notes || [];
+		if (r.problems && r.problems.length) {
+			$("check-problems").innerHTML = r.problems.map((p) => `<p>⚠️ ${escapeHtml(p)}</p>`).join("");
+			$("check-summary").innerHTML = summaryHtml(state.invoice);
+			show("check");
+		} else {
+			finalize();
+		}
+	}
+
+	function summaryHtml(inv) {
+		const where = [inv.location, inv.apartment ? "Apt. " + inv.apartment : ""].filter(Boolean).join(", ");
+		const rows = [
+			["Client", [inv.client_company, ...(inv.contacts || [])].filter(Boolean).join("<br>") || "?"],
+			["Address", escapeHtml(where) || "?"],
+			["Date", escapeHtml(inv.date) || "?"],
+		];
+		if (inv.invoice_number) rows.push(["Invoice #", escapeHtml(inv.invoice_number)]);
+		if (inv.po_number) rows.push(["P.O. #", escapeHtml(inv.po_number)]);
+		const items = (inv.items || [])
+			.map((i) => `<li>${escapeHtml(i.description)}${i.price !== null && i.price !== undefined ? " — " + money(i.price) : ""}</li>`)
+			.join("");
+		return (
+			rows.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span class="v">${k === "Client" ? v.split("<br>").map(escapeHtml).join("<br>") : v}</span></div>`).join("") +
+			`<div class="row total"><span class="k">Total</span><span class="v">${money(inv.total)}</span></div>` +
+			(items ? `<ul class="items">${items}</ul>` : "")
+		);
+	}
+
+	// ---------- Make the PDF ----------
+
+	async function finalize({ corrected = false, reply = null } = {}) {
+		try {
+			working("Making the invoice…");
+			const inv = { ...state.invoice };
+			// Keep the same invoice number when fixing an invoice we already made.
+			if (state.finalized && !inv.invoice_number) inv.invoice_number = state.finalized.invoice.invoice_number;
+			const r = await api("/finalize", { invoice: inv, corrected });
+			state.finalized = r;
+			state.invoice = r.invoice;
+			renderDone(r, reply);
+		} catch (err) {
+			show("home");
+			$("home-error").textContent = err.message;
+			$("home-error").hidden = false;
+		}
+	}
+
+	function pdfBlob(base64) {
+		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+		return new Blob([bytes], { type: "application/pdf" });
+	}
+
+	let currentUrl = null;
+	function renderDone(r, reply) {
+		$("done-title").textContent = `Invoice #${r.invoice.invoice_number} is ready`;
+		$("done-reply").hidden = !reply;
+		$("done-reply").textContent = reply || "";
+		const status = $("done-status");
+		status.classList.toggle("bad", Boolean(r.emailError));
+		status.textContent = r.emailError || (r.emailed ? "✉️ A copy was emailed to you." : "");
+		$("done-summary").innerHTML = summaryHtml(r.invoice);
+		$("done-notes").innerHTML = state.notes.length
+			? "<p><b>Worth a quick look:</b></p>" + state.notes.map((n) => `<p>• ${escapeHtml(n)}</p>`).join("")
+			: "";
+		if (currentUrl) URL.revokeObjectURL(currentUrl);
+		currentUrl = URL.createObjectURL(pdfBlob(r.pdf));
+		$("btn-open").href = currentUrl;
+		show("done");
+	}
+
+	async function sharePdf(item) {
+		const file = new File([pdfBlob(item.pdf)], item.fileName, { type: "application/pdf" });
+		if (navigator.canShare && navigator.canShare({ files: [file] })) {
+			try {
+				await navigator.share({ files: [file], title: item.fileName });
+			} catch (err) {
+				if (err.name !== "AbortError") alert("Couldn't open the share menu. Use \"Open the PDF\" instead.");
+			}
+		} else {
+			const a = document.createElement("a");
+			a.href = URL.createObjectURL(file);
+			a.download = item.fileName;
+			a.click();
+		}
+	}
+
+	// ---------- Corrections ----------
+
+	function openFix(from) {
+		state.fixFrom = from;
+		$("fix-text").value = "";
+		$("fix-error").hidden = true;
+		show("fix");
+	}
+
+	async function sendFix() {
+		const instruction = $("fix-text").value.trim();
+		if (!instruction) {
+			$("fix-error").textContent = "Tap the microphone and say what's wrong first.";
+			$("fix-error").hidden = false;
+			return;
+		}
+		stopListening();
+		try {
+			working("Fixing it…");
+			const r = await api("/correct", {
+				image: state.image,
+				mediaType: state.mediaType,
+				invoice: state.finalized ? state.finalized.invoice : state.invoice,
+				instruction,
+			});
+			state.reading = r.reading;
+			state.invoice = r.invoice;
+			state.notes = r.notes || [];
+			if (r.problems && r.problems.length) {
+				$("check-problems").innerHTML =
+					(r.reply ? `<p>${escapeHtml(r.reply)}</p>` : "") + r.problems.map((p) => `<p>⚠️ ${escapeHtml(p)}</p>`).join("");
+				$("check-summary").innerHTML = summaryHtml(state.invoice);
+				show("check");
+			} else {
+				await finalize({ corrected: Boolean(state.finalized), reply: r.reply });
+			}
+		} catch (err) {
+			show("fix");
+			$("fix-error").textContent = err.message;
+			$("fix-error").hidden = false;
+		}
+	}
+
+	// Speech-to-text (Safari on iPhone supports this when Siri & Dictation is on).
+	const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+	let recognizer = null;
+	function stopListening() {
+		if (recognizer) recognizer.stop();
+	}
+	function toggleListening() {
+		if (!Recognition) {
+			$("fix-text").focus();
+			$("fix-error").textContent = "Tap the box below, then tap the 🎤 on the keyboard to talk.";
+			$("fix-error").hidden = false;
+			return;
+		}
+		if (recognizer) return stopListening();
+		recognizer = new Recognition();
+		recognizer.lang = "en-US";
+		recognizer.interimResults = true;
+		recognizer.continuous = true;
+		const before = $("fix-text").value ? $("fix-text").value.trim() + " " : "";
+		recognizer.onresult = (e) => {
+			let text = "";
+			for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+			$("fix-text").value = before + text;
+		};
+		recognizer.onerror = (e) => {
+			if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+				$("fix-error").textContent = "The microphone isn't allowed. Tap the box below and use the 🎤 on the keyboard instead.";
+				$("fix-error").hidden = false;
+			}
+		};
+		recognizer.onend = () => {
+			recognizer = null;
+			$("btn-mic").classList.remove("listening");
+			$("btn-mic").textContent = "🎤 Tap and talk";
+		};
+		recognizer.start();
+		$("btn-mic").classList.add("listening");
+		$("btn-mic").textContent = "⏹ Listening… tap when done";
+	}
+
+	// Clear invoices saved on the phone by an earlier version of this page.
+	localStorage.removeItem("recent");
+
+	// ---------- Wiring ----------
+
+	$("btn-camera").onclick = () => $("file-camera").click();
+	$("btn-library").onclick = () => $("file-library").click();
+	for (const id of ["file-camera", "file-library"]) {
+		$(id).onchange = (e) => {
+			const f = e.target.files[0];
+			e.target.value = "";
+			onPhoto(f);
+		};
+	}
+	$("btn-check-ok").onclick = () => finalize({ corrected: Boolean(state.finalized) });
+	$("btn-check-fix").onclick = () => openFix("check");
+	$("btn-check-cancel").onclick = () => show("home");
+	$("btn-share").onclick = () => sharePdf(state.finalized);
+	$("btn-done-fix").onclick = () => openFix("done");
+	$("btn-new").onclick = () => show("home");
+	$("btn-mic").onclick = toggleListening;
+	$("btn-fix-send").onclick = sendFix;
+	$("btn-fix-cancel").onclick = () => { stopListening(); show(state.fixFrom === "done" ? "done" : "check"); };
+
+	$("btn-settings").onclick = async () => {
+		$("settings-msg").textContent = "";
+		show("settings");
+		try { $("next-number").value = Number((await api("/settings")).nextInvoiceNumber); }
+		catch (err) { $("settings-msg").textContent = err.message; }
+	};
+	$("btn-save-number").onclick = async () => {
+		try {
+			const r = await api("/settings", { nextInvoiceNumber: Number($("next-number").value) });
+			$("settings-msg").textContent = `Saved. The next invoice will be #${r.nextInvoiceNumber}.`;
+		} catch (err) { $("settings-msg").textContent = err.message; }
+	};
+	$("btn-settings-back").onclick = () => show("home");
+
+})();
+</script>
+</body>
+</html>

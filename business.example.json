@@ -1,0 +1,36 @@
+{
+	"name": "Example Painting Co.",
+	"address": ["123 Main Street", "Springfield, NY 10001"],
+	"phone": "555-555-0100",
+	"email": "office@example.com",
+	"logo": null,
+
+	"about": "a small painting and contracting business that mostly works on apartments",
+	"tax_rate": 8.625,
+	"timezone": "America/New_York",
+	"first_invoice_number": 1,
+
+	"clients": [
+		{
+			"company": "Riverside Property Management LLC",
+			"written_as": ["Riverside", "Riverside PM"],
+			"contacts": ["Dana Whitfield"]
+		},
+		{
+			"company": "Oakmont Realty Group",
+			"written_as": ["Oakmont", "Oakmont Realty"],
+			"contacts": ["Sam Ortiz", "Priya Raman"]
+		}
+	],
+
+	"shorthand": [
+		{ "written": "F/Install, F/I", "means": "Furnish and install" },
+		{ "written": "apt", "means": "apartment" },
+		{ "written": "w/", "means": "with" },
+		{ "written": "thru out", "means": "throughout" }
+	],
+
+	"extra_rules": [
+		"When a line ends with \"complete\" and the meaning is clearly the whole apartment, write \"complete apartment\"."
+	]
+}

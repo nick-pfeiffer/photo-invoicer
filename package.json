@@ -1,0 +1,23 @@
+{
+	"name": "photo-invoicer",
+	"version": "1.0.0",
+	"description": "Photo of a handwritten invoice sheet in, typed invoice PDF out.",
+	"main": "server.js",
+	"scripts": {
+		"start": "node server.js",
+		"dev": "node --env-file=.env server.js",
+		"try": "node --env-file=.env scripts/try-photo.js",
+		"sample": "node scripts/sample-pdf.js",
+		"test": "node --test"
+	},
+	"engines": {
+		"node": ">=20.6"
+	},
+	"license": "MIT",
+	"dependencies": {
+		"@anthropic-ai/sdk": "^1.18.0",
+		"express": "^4.17.1",
+		"nodemailer": "^10.6.4",
+		"pdfkit": "^0.13.0"
+	}
+}
